@@ -69,10 +69,15 @@
     if (el) el.textContent = message
   }
 
-  // reveal the real 404 on the 404 page (no-op on the stub pages)
+  // reveal the real 404 on the 404 page; on a stub page (no #page element) the
+  // path WAS meant to be a short, so say so rather than leaving a dead spinner
   function revealNotFound() {
     var page = document.getElementById('page')
-    if (page) page.classList.remove('resolving')
+    if (page) {
+      page.classList.remove('resolving')
+      return
+    }
+    show('This short link is not available right now.')
   }
 
   var p = parts()
