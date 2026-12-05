@@ -9,10 +9,11 @@
     fb: { url: 'https://www.facebook.com/' },
     slack: { url: 'https://hackclub.enterprise.slack.com/team/U0AEYDUCLKF' },
     linkedin: { url: 'https://www.linkedin.com/in/jacob-navaratne-53a076405' },
-    lkd: { url: 'https://www.linkedin.com/in/jacob-navaratne-53a076405' }
+    lkd: { url: 'https://www.linkedin.com/in/jacob-navaratne-53a076405' },
+    jn: { url: 'https://jacob.navaratne.uk/' },
+    larpedin: { url: 'https://www.linkedin.com/in/jacob-navaratne-53a076405' }
   }
   var CACHE_KEY = 'linkly-shorts'
-  var CACHE_TTL = 5 * 60 * 1000
   var API = 'https://link.navaratne.uk'
 
   function parts() {
@@ -46,22 +47,46 @@
     location.replace(target)
   }
 
-  function withConfig(cb) {
+  // The payload is ~500 bytes, so always ask Linkly first. A cached copy can be
+  // minutes out of date, which made a just-added short 404 until its TTL lapsed
+  // (jn worked, larpedin didn't, purely on when each was saved). The stored copy
+  // is only a fallback for when the network is down.
+  function cached() {
     try {
       var raw = localStorage.getItem(CACHE_KEY)
-      if (raw) {
-        var parsed = JSON.parse(raw)
-        if (Date.now() - parsed.t < CACHE_TTL) return cb(parsed.c, true)
-      }
-    } catch (e) { /* fall through to network */ }
-    if (!window.fetch) return cb(DEFAULTS, false)
+      if (raw) return JSON.parse(raw).c || null
+    } catch (e) { /* corrupted entry — fall through to the network */ }
+    return null
+  }
+
+  function withConfig(cb) {
+    if (!window.fetch) return cb(cached() || DEFAULTS, false)
+    var done = false
+    // never hang the redirect on a slow API: give up after 2s and use what we have
+    var timer = setTimeout(function () {
+      if (done) return
+      done = true
+      cb(cached() || DEFAULTS, false)
+    }, 2000)
     fetch(API + '/api/shorts', { cache: 'no-store' })
-      .then(function (r) { return r.json() })
+      .then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status)
+        return r.json()
+      })
       .then(function (c) {
+        // a late answer still refreshes the stored copy for the next visit
         try { localStorage.setItem(CACHE_KEY, JSON.stringify({ t: Date.now(), c: c })) } catch (e) {}
+        if (done) return
+        done = true
+        clearTimeout(timer)
         cb(c, false)
       })
-      .catch(function () { cb(DEFAULTS, false) })
+      .catch(function () {
+        if (done) return
+        done = true
+        clearTimeout(timer)
+        cb(cached() || DEFAULTS, false)
+      })
   }
 
   function show(message) {
