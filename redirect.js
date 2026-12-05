@@ -4,7 +4,7 @@
 // with hardcoded defaults so the links keep working if Linkly is down
 ;(function () {
   var DEFAULTS = {
-    gh: { user: 'JacobNavaratne', url: 'https://github.com/JacobNavaratne' },
+    gh: { url: 'https://github.com/JacobNavaratne' },
     ig: { url: 'https://www.instagram.com/' },
     fb: { url: 'https://www.facebook.com/' },
     slack: { url: 'https://hackclub.enterprise.slack.com/team/U0AEYDUCLKF' },
@@ -14,22 +14,21 @@
   var CACHE_KEY = 'linkly-shorts'
   var CACHE_TTL = 5 * 60 * 1000
   var API = 'https://link.navaratne.uk'
-  var KNOWN_SHORTS = { gh: 1, ig: 1, fb: 1, slack: 1, linkedin: 1, lkd: 1 }
 
   function parts() {
     var seg = location.pathname.replace(/^\/+|\/+$/g, '').split('/')
-    return { key: seg[0].toLowerCase(), rest: seg.slice(1).filter(Boolean).join('/') }
+    return { key: (seg[0] || '').toLowerCase(), rest: seg.slice(1).filter(Boolean).join('/') }
   }
 
+  // null = not a short link (leave the real 404 alone)
+  // ''  = a known short that's turned off
+  // url = where to go; extra path segments are appended (e.g. /gh/linkly)
   function resolve(cfg, p) {
     var c = cfg[p.key]
     if (!c) return null
-    if (p.key === 'gh') {
-      if (c.user) return 'https://github.com/' + c.user + (p.rest ? '/' + p.rest : '')
-      return c.url || null
-    }
-    if (!c.url) return null
-    return c.url + (p.rest ? '/' + p.rest : '')
+    if (!c.url) return ''
+    var base = String(c.url).replace(/\/+$/, '')
+    return p.rest ? base + '/' + p.rest : base
   }
 
   function track(ref, dest) {
@@ -70,12 +69,19 @@
     if (el) el.textContent = message
   }
 
+  // reveal the real 404 on the 404 page (no-op on the stub pages)
+  function revealNotFound() {
+    var page = document.getElementById('page')
+    if (page) page.classList.remove('resolving')
+  }
+
   var p = parts()
-  if (!p.key || !KNOWN_SHORTS[p.key]) return // not a short link — leave the real 404 alone
+  if (!p.key) return // the site root is never a short link
 
   withConfig(function (cfg) {
     var target = resolve(cfg, p)
-    if (target) go(target, p)
-    else show('This short link is turned off right now.')
+    if (target === null) return revealNotFound() // not a short — leave the 404 alone
+    if (target === '') return show('This short link is turned off right now.')
+    go(target, p)
   })
 })()
